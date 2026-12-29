@@ -462,6 +462,18 @@ button.readDirect{border-top:1px solid #d2e7e2;padding-top:11px;margin-top:10px;
 .voiceHead small{flex:1 1 0;min-width:0}.voiceHead .tag{flex:none}.speech .readKinds{display:flex;align-items:center;gap:12px;margin-top:16px}.speech .readKinds+h2{margin-top:10px}
 @media(max-width:400px){.angleFilters .quick{padding:5px 8px;gap:4px}.angleFilters .quick b{font-size:11px}}
 
+.alsoRead{display:flex;align-items:center;gap:4px 13px;flex-wrap:wrap;margin:-12px 0 24px;padding:0 3px;font-size:13px;color:var(--muted)}.alsoRead button{color:var(--teal);padding:3px 0;overflow-wrap:anywhere}
+.alsoRead button:hover,.threadName:hover span:last-child,.threadWork:hover b{text-decoration:underline;text-underline-offset:3px}
+.threadRows{border:1px solid var(--hair);overflow:hidden;border-radius:12px;margin-top:10px}
+.threadRow{display:grid;grid-template-columns:minmax(0,32%) minmax(0,1fr);align-items:center;gap:14px;padding:13px 15px}
+.threadRow+.threadRow{border-top:1px solid var(--hair)}
+.threadName{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--teal);font-weight:620;overflow-wrap:anywhere}
+.threadWork{display:grid;gap:4px;line-height:1.6;font-size:14px}
+.threadWork time{font-size:12px;color:var(--teal)}.threadWork small{color:var(--muted);font-size:13px}
+.threadRow button{text-align:left;min-width:0}.threadRow:focus-within,.threadRow:hover{background:#f6faf9}
+@media(max-width:640px){.threadRow{grid-template-columns:1fr;gap:5px;padding:12px}.threadName .portrait{width:23px!important;height:23px!important}.alsoRead{gap:4px 10px;font-size:12px;margin-top:-9px}}
+
+
 /* Narrow screens keep the topic switch, reading paths and original references. */
 @media(max-width:1220px){
  :root{--rail:207px;--top:66px}
@@ -1387,6 +1399,8 @@ function profile(p,ref='',tab='portrait'){
  const nav=[['portrait',e?'研究小传':'研究简档'],['dates','里程碑',p.pubs.length],...(p.opinions.length?[['say','观点与判断',p.opinions.length]]:[]),['team','合作与背景',links.length]];
  if(!nav.some(x=>x[0]===tab))tab='portrait';
  const focusBlock=hit?`<button class="entryWork" data-open="paper.${hit.id}"><span>${ico('book',15)}从这篇进入</span><b>${period(hit)} · ${esc(hit.title)}${paperType(hit)}</b>${ico('right',15)}</button>`:'';
+ const otherAuthors=hit?hit.people.filter(i=>i!==p.id):[];
+ const also=otherAuthors.length?`<div class="alsoRead"><span>${hit.collective?'联盟成员':'同篇作者'}</span>${otherAuthors.slice(0,3).map(id=>`<button data-open="lab.${id}.${hit.id}">${esc(focusName(P[id]))}</button>`).join('')}${otherAuthors.length>3?`<button data-open="paper.${hit.id}">其余 ${otherAuthors.length-3} 位 ${ico('right',12)}</button>`:''}</div>`:'';
  const core=e?`<div class="prose">
  <h2>${esc(e.headline)}</h2><p class="lede">${esc(e.work)}</p>
  <div class="editorial"><h3>学术品味与工作习惯 <small>编者归纳</small></h3><p>${esc(e.preference)}</p>${direct[0]?`<button class="readDirect inline" data-open="voice.${direct[0].id}">${ico('book',14)}${esc(direct[0].kind)} · ${esc(direct[0].title)} ${ico('right',12)}</button>`:''}</div>
@@ -1401,7 +1415,7 @@ function profile(p,ref='',tab='portrait'){
  ${links.length?`<h3 class="between">共同署名的研究者<button class="inline" data-tab="team">展开合作 ${ico('right',13)}</button></h3>
  <div class="double">${links.slice(0,4).map(([id,ids])=>smallPerson(id,ids.length+' 项共同署名')).join('')}</div>`:''}</div>`;
  let body='';
- if(tab==='portrait')body=focusBlock+core+more;
+ if(tab==='portrait')body=focusBlock+also+core+more;
  if(tab==='dates'){
   const key=e?.refs||[];
   const data=[...p.pubs].sort((x,y)=>x.date.localeCompare(y.date));
@@ -1447,6 +1461,32 @@ function voiceRead(v){
  return `<section class="sheetBody prose">${voiceBody(v,true)}
  <h3>继续读研究小传</h3>${v.people.map(k=>smallPerson(k)).join('')}</section>`
 }
+// Only use the works selected in each essay or its manually curated fork.
+function teamThread(w){
+ const split=routes.find(t=>t.branch.ref===w.id)?.branch;
+ const dateSide=x=>{const n=Math.min(x.date.length,w.date.length);return x.date.slice(0,n).localeCompare(w.date.slice(0,n))};
+ const seen=new Set([w.id]);
+ const rows=[];
+ if(split){
+  for(const {who,ref,note} of split.ends)rows.push({who,work:W[ref],note})
+ }else{
+  for(const who of w.people){
+   const p=P[who];if(!p.essay)continue;
+   const choices=p.essay.refs.map(i=>W[i]).filter(x=>!seen.has(x.id)&&dateSide(x));
+   const overlap=choices.filter(x=>x.tracks.some(t=>w.tracks.includes(t)));
+   const pool=overlap.length?overlap:choices;
+   const work=pool.find(x=>dateSide(x)>0)||pool.at(-1);
+   if(!work)continue;
+   seen.add(work.id);rows.push({who,work});
+   if(rows.length===3)break
+  }
+ }
+ if(!rows.length)return '';
+ return `<section class="teamThread"><h3>${split?'共同署名之后':'沿作者读其他代表作'}</h3>
+ <p class="support">${split?'点姓名读小传，点论文看他们各自后来的研究。':'选自作者小传的其他代表作，优先展示同一专题。'}</p><div class="threadRows">
+ ${rows.map(({who,work,note})=>`<div class="threadRow"><button class="threadName" data-open="lab.${who}.${w.id}">${portrait(P[who],29)}<span>${esc(focusName(P[who]))}</span></button>
+ <button class="threadWork" data-open="paper.${work.id}"><time>${dateSide(work)>0?'后来':'此前'} · ${period(work)}</time><b>${esc(work.title)} ${paperType(work)} ${ico('arrow',13)}</b>${note?`<small>${esc(note)}</small>`:''}</button></div>`).join('')}</div></section>`
+}
 function paperRead(w){
  const rest=unique(w.tracks.flatMap(k=>R[k].lanes.flatMap(l=>l.items.some(it=>it.ref===w.id)?l.items.map(it=>it.ref):[]))).filter(id=>id!==w.id);
  const publication=w.online?'在线发表':'记录日期';
@@ -1458,6 +1498,7 @@ function paperRead(w){
  ${w.type==='预印本'?'<p class="preprint">此处收录预印本版本，请核对是否有后续正式发表或更新。</p>':''}
  <div class="paperSources">${outside(w.url,w.url.includes('pubmed.ncbi.nlm.nih.gov')?'PubMed · '+w.id:w.sourceLabel||'论文原文','primaryLink')}
  ${w.doi?outside('https://doi.org/'+w.doi.split('/').map(encodeURIComponent).join('/'),'DOI · '+w.doi):''}</div>
+ ${teamThread(w)}
  <h3>作者与团队</h3>
  <p class="named">${w.collective?'联盟署名 · '+esc(w.collective):w.count===1?'独立署名 · '+esc(w.first):'首位署名 · '+esc(w.first)+'<br>末位署名 · '+esc(w.last)}</p>
  <p class="support">${w.collective?'本篇由联盟集体署名。以下为 PubMed 列出的联盟成员，本页只显示图谱已收录的人。':'按文献署名顺序列出选集中可查的研究者。共同第一作者、通讯作者与具体贡献以原文为准。'}</p>
